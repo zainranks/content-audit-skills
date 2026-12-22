@@ -12,7 +12,7 @@ import urllib.parse
 from collections import Counter
 from pathlib import Path
 
-from safehtml import new_active_content
+from safehtml import addresses, host_of, new_unsafe_markup
 from textnorm import AR_DIGITS, RANK, count, letters, norm_url, presence
 
 MODES = ("ctr_fix", "enhancement", "rewrite")
@@ -66,8 +66,8 @@ def final_of(marked):
 
 
 def links_of(fragment):
-    found = re.findall(r"<a\b[^>]*?\bhref=(?:\"([^\"]*)\"|'([^']*)')", fragment, re.I)
-    return {norm_url(html.unescape(a or b)) if "://" in (a or b) else urllib.parse.unquote(a or b) for a, b in found}
+    found = [value for tag, name, value in addresses(fragment) if (tag, name) == ("a", "href")]
+    return {norm_url(value) if "://" in value else urllib.parse.unquote(value) for value in found}
 
 
 def view(title, h1, fragment):
@@ -151,14 +151,13 @@ def check_links(ctx):
 
 def check_active(ctx):
     """Nobody reviews code in a content change, so new code never passes."""
-    found = new_active_content(ctx["original"]["html"], ctx["final"])
-    return [f"new active content (script, embed, event handler or unsafe link): {item[:PREVIEW]}" for item in found]
+    found = new_unsafe_markup(ctx["original"]["html"], ctx["final"])
+    return [f"new active content (only plain, well-formed formatting may be added): {item[:PREVIEW]}" for item in found]
 
 
 def new_hosts(ctx):
-    known = {urllib.parse.urlsplit(ctx["original"]["url"]).netloc.lower()}
-    before, after = ({urllib.parse.urlsplit(u).netloc.lower() for u in links_of(x)} for x in (ctx["original"]["html"], ctx["final"]))
-    return sorted(after - before - known - {""})
+    before, after = ({host_of(value) for _, _, value in addresses(x)} for x in (ctx["original"]["html"], ctx["final"]))
+    return sorted(after - before - {"", host_of(ctx["original"]["url"])})
 
 
 def check_deletions(ctx):

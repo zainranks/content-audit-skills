@@ -37,10 +37,10 @@ def review_body(original, changes):
 
     The markup is untrusted, so only plain formatting reaches the file. publish.html stays untouched for the CMS.
     """
-    new = sanitize(changes["html"])
+    new = sanitize(no_emoji(changes["html"]))
     if changes["mode"] != "rewrite":
         return marked(new)
-    old = sanitize(original["html"])
+    old = sanitize(no_emoji(original["html"]))
     return (style_blocks(new, f"background-color:{ADD_BG}")
             + f'<hr><div style="{DEL_STYLE}">{style_blocks(old, DEL_STYLE)}</div>')
 
@@ -51,7 +51,13 @@ def tags_table(original, changes):
     return f'<table border="1" style="border-collapse:collapse">{rows}</table>'
 
 
+def no_emoji(text):
+    """Always before sanitizing: removing characters later could join the halves of an unsafe address."""
+    return OUTSIDE_BMP.sub("", text)
+
+
 def heading(old, new):
+    old, new = no_emoji(old), no_emoji(new)
     if old == new:
         return html.escape(new)
     return (f'<span style="{DEL_STYLE}">{html.escape(old)}</span> '
@@ -60,11 +66,10 @@ def heading(old, new):
 
 def document(title, body, lang):
     direction = "rtl" if lang == "ar" else "ltr"
-    page = (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">'
+    return (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">'
             f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
-            f'<title>{html.escape(title)}</title></head>'
+            f'<title>{html.escape(no_emoji(title))}</title></head>'
             f'<body dir="{direction}" style="font-family:Arial">{body}</body></html>')
-    return OUTSIDE_BMP.sub("", page)
 
 
 def cell(text):
