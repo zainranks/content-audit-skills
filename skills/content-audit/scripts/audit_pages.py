@@ -20,7 +20,7 @@ MAIN_CANDIDATES = 5
 OWNER_MIN_SHARE = 0.5     # an owner needs at least half the impressions of the most visible page
 MAX_CURVE_POSITION = 20
 # also after a separator: some locales split cells on ; or tab. The last four are full-width forms.
-FORMULA_START = re.compile(r"((?:^|[;,\t\r\n])\s*)([=+\-@＝＋－＠])")
+FORMULA_START = re.compile(r"(^|[;,\t\r\n])([\s\"']*[=+\-@＝＋－＠])")
 DATE_LENGTH = 10          # the date part of an ISO timestamp
 CSV_FIELDS = ("url", "level", "scope", "reason", "risk", "main_keyword", "main_position", "main_impressions",
               "main_clicks", "clicks", "impressions", "protected", "strengthen", "gaps", "link_out", "flags")

@@ -5,6 +5,7 @@ be plain and well formed, and everything else is reported.
 """
 import collections
 import html
+import json
 import re
 import urllib.parse
 from html.parser import HTMLParser
@@ -20,6 +21,13 @@ INERT_ATTRS = {"class", "id", "dir", "lang", "title", "style", "width", "height"
 VOID = {"br", "hr", "img"}
 URL_ATTRS = {"href", "src"}
 SAFE_SCHEMES = {"http", "https", "mailto", "tel"}
+# inline styles that only change how text looks; position, opacity or display could hide or cover the page
+SAFE_STYLES = {"color", "background-color", "text-align", "font-weight", "font-style", "text-decoration", "width", "height",
+               "border", "border-collapse", "padding", "vertical-align", "direction"}
+# editor blocks that hold static text; others (wp:html, wp:shortcode, wp:latest-posts) run code on the server
+BLOCK = re.compile(r"\s*(/?)wp:(paragraph|heading|list|list-item|table|image|quote)(?:\s+(\{.*\}))?\s*", re.S)
+BLOCK_ATTRS = {"level", "ordered", "id", "align", "textAlign", "sizeSlug", "linkDestination", "className", "hasFixedLayout"}
+SHORTCODE = re.compile(r"\[/?[A-Za-z_][\w-]*(?:[\s/=\"'][^\]]*)?\]")
 INVISIBLE = re.compile(r"[\x00-\x20\x7f-\x9f]")     # browsers ignore these inside "java\nscript:"
 SPACE = r"[ \t\n\r\f]"
 PLAIN_TAG = re.compile(
@@ -28,7 +36,8 @@ PLAIN_TAG = re.compile(
 
 def browser_url(value):
     """The address as a browser reads it."""
-    return re.sub(r"^(https?):/*", r"\1://", INVISIBLE.sub("", value or "").replace("\\", "/"), flags=re.I)
+    url = INVISIBLE.sub("", value or "").replace("\\", "/")
+    return re.sub(r"^(https?):/*", r"\1://", re.sub(r"^/{2,}", "//", url), flags=re.I)
 
 
 def safe_url(value):
@@ -43,12 +52,31 @@ def host_of(value):
         return "(unreadable address)"
 
 
+def safe_style(value):
+    if re.search(r"[(\\]|/\*", value or ""):
+        return False
+    rules = [rule.split(":")[0].strip().lower() for rule in (value or "").split(";") if rule.strip()]
+    return set(rules) <= SAFE_STYLES
+
+
+def safe_comment(data):
+    """Only the block editor's markers for static text."""
+    match = BLOCK.fullmatch(data)
+    if not match or "<" in data or ">" in data:
+        return False
+    try:
+        return set(json.loads(match.group(3) or "{}")) <= BLOCK_ATTRS
+    except json.JSONDecodeError:
+        return False
+
+
 class Scan(HTMLParser):
     """Collects every address, and everything that is not plain well-formed formatting."""
 
     def __init__(self, source):
         super().__init__(convert_charrefs=False)
-        self.found, self.urls = collections.Counter(), []
+        self.urls = []
+        self.found = collections.Counter(SHORTCODE.findall(source))    # shortcodes also run inside attributes
         self.feed(source)
         self.close()
 
@@ -57,7 +85,7 @@ class Scan(HTMLParser):
         allowed = INERT_ATTRS | KEEP_ATTRS.get(tag, set())
         plain = tag in KEEP_TAGS and PLAIN_TAG.fullmatch(self.get_starttag_text()) and all(
             name in allowed and (name not in URL_ATTRS or safe_url(value))
-            and not (name == "style" and re.search(r"[(\\]", value or "")) for name, value in attrs)
+            and (name != "style" or safe_style(value)) for name, value in attrs)
         if not plain:
             self.found[self.get_starttag_text()] += 1
 
@@ -71,7 +99,7 @@ class Scan(HTMLParser):
             self.found[data.strip()] += 1
 
     def handle_comment(self, data):
-        if "<" in data or ">" in data:
+        if not safe_comment(data):
             self.found[f"<!--{data}-->"] += 1
 
     def handle_decl(self, decl):

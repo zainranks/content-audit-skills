@@ -16,13 +16,18 @@ from test_optimization import NEW, ORIGINAL, changes, decision, fails
     "<!--><img src=x onerror=alert(1)>-->", "<!-- a --!><img src=x onerror=alert(1)> -->",
     "<![CDATA[<img src=x onerror=alert(1)>]]>", "<!doctype x>", "<?x y>",
     '<p title="a>b">x</p>', '<p title="a"onclick="b">x</p>', "<p/onclick=alert(1)>x</p>", "<img src=x onerror=alert(1) ",
-    '<p\xa0onclick="x">y</p>', '<p style="background:url(//evil.example)">x</p>', "</title>"])
+    '<p\xa0onclick="x">y</p>', '<p style="background:url(//evil.example)">x</p>', "</title>",
+    '<!-- wp:latest-posts {"n":5} /-->', "<!-- wp:html -->", "<!-- wp:shortcode -->", "<!-- a note -->",
+    '<!-- wp:paragraph {"metadata":{"bindings":1}} -->', "<!-- wp:paragraph /-->", "<!-- wp:paragraph {bad} -->",
+    "<p>[contact-form-7 id=1]</p>", '<p title="[gallery]">x</p>',
+    '<p style="position:fixed">x</p>', '<p style="color:red;OPACITY:0">x</p>', '<p style="pos/**/ition:fixed">x</p>'])
 def test_only_plain_markup_is_accepted(attack):
     assert "active content" in fails(changes(html=f"{ORIGINAL['html']}<ins>{attack}</ins>"))
 
 
 def test_plain_formatting_and_editor_comments_pass():
-    good = ('<!-- wp:paragraph --><p class="lead" style="color:red">A &lt; B &amp; <a href=\'/x\' target="_blank" rel="nofollow">'
+    good = ('<!-- wp:heading {"level":3} --><h3 style="text-align:center">See [1]</h3><!-- /wp:heading -->'
+            '<!-- wp:paragraph --><p class="lead" style="color:red">A &lt; B &amp; <a href=\'/x\' target="_blank" rel="nofollow">'
             'y</a><br/><img src="https://example.com/a.png" alt="z" width=10></p><!-- /wp:paragraph -->')
     assert new_unsafe_markup("", good) == []
 
@@ -41,7 +46,7 @@ def test_safe_url(url, expected):
 
 @pytest.mark.parametrize("link", [
     "<a href=https://new.example/a>b</a>", '<a href="//new.example">b</a>', '<a href="\\\\new.example">b</a>',
-    '<a href="https:new.example">b</a>', '<a href="ht&#10;tps://new.example">b</a>',
+    '<a href="https:new.example">b</a>', '<a href="///new.example">b</a>', '<a href="/\\/new.example">b</a>', '<a href="ht&#10;tps://new.example">b</a>',
     '<img src="https://new.example/a.png" alt="">'])
 def test_every_form_of_new_host_is_reported(link):
     report = run(ORIGINAL, decision(), changes(html=f"{ORIGINAL['html']}<ins><p>{link}</p></ins>"), {})
@@ -62,9 +67,10 @@ def test_rewrite_may_keep_a_widget_from_the_original():
     assert run({**ORIGINAL, "html": ORIGINAL["html"] + widget}, decision("aggressive"), change, {})["pass"]
 
 
-@pytest.mark.parametrize("value", ["x;=1+1", "x\t=1+1", "x,=1+1", "＝1+1", "＠x", "x\r=1", "\u00a0=1"])
+@pytest.mark.parametrize("value", ["x;=1+1", "x\t=1+1", "x,=1+1", "＝1+1", "＠x", "x\r=1", "\u00a0=1", 'x;"=1+1', "x;'=1", '"=1"'])
 def test_formula_after_a_separator(value):
-    assert "'" in safe_cell(value)
+    cells = safe_cell(value).replace("\t", ";").replace(",", ";").replace("\r", ";").split(";")
+    assert cells[-1].startswith("'")
 
 
 def test_csv_quotes_every_cell(tmp_path):
