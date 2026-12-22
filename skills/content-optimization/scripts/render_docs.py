@@ -10,12 +10,12 @@ import sys
 from pathlib import Path
 
 from check_changes import DEL, INS, InputError, final_of, read_json
+from safehtml import sanitize
 
 ADD_BG = "#c8f0c8"
 DEL_STYLE = "color:#b00020;text-decoration:line-through"
 BLOCK_OPEN = re.compile(r"<(p|h[1-6]|li|td|th|blockquote)(\s[^>]*)?>", re.I)
-STYLE_ATTR = re.compile(r"\sstyle=(\"[^\"]*\"|'[^']*')", re.I)    # an older style would win over ours
-ACTIVE = re.compile(r"<(script|style|noscript|iframe)\b.*?</\1>", re.S | re.I)
+CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src https:"     # the review file never needs code
 OUTSIDE_BMP = re.compile(r"[\U00010000-\U0010FFFF]\s?")   # Google Docs import garbles emoji
 
 
@@ -23,7 +23,7 @@ def style_blocks(inner, style):
     """A span cannot wrap block elements, so blocks get the style themselves."""
     if BLOCK_OPEN.search(inner):
         return BLOCK_OPEN.sub(
-            lambda m: f'<{m.group(1)}{STYLE_ATTR.sub("", m.group(2) or "")} style="{style}">', inner)
+            lambda m: f'<{m.group(1)}{m.group(2) or ""} style="{style}">', inner)
     return f'<span style="{style}">{inner}</span>'
 
 
@@ -33,11 +33,15 @@ def marked(fragment):
 
 
 def review_body(original, changes):
-    """A rewrite has no marks: show the whole new text as added, then the whole old text as deleted."""
+    """A rewrite has no marks: show the whole new text as added, then the whole old text as deleted.
+
+    The markup is untrusted, so only plain formatting reaches the file. publish.html stays untouched for the CMS.
+    """
+    new = sanitize(changes["html"])
     if changes["mode"] != "rewrite":
-        return marked(changes["html"])
-    old = ACTIVE.sub("", original["html"])
-    return (style_blocks(changes["html"], f"background-color:{ADD_BG}")
+        return marked(new)
+    old = sanitize(original["html"])
+    return (style_blocks(new, f"background-color:{ADD_BG}")
             + f'<hr><div style="{DEL_STYLE}">{style_blocks(old, DEL_STYLE)}</div>')
 
 
@@ -57,6 +61,7 @@ def heading(old, new):
 def document(title, body, lang):
     direction = "rtl" if lang == "ar" else "ltr"
     page = (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">'
+            f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
             f'<title>{html.escape(title)}</title></head>'
             f'<body dir="{direction}" style="font-family:Arial">{body}</body></html>')
     return OUTSIDE_BMP.sub("", page)

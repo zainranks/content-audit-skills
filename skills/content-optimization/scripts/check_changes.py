@@ -12,6 +12,7 @@ import urllib.parse
 from collections import Counter
 from pathlib import Path
 
+from safehtml import new_active_content
 from textnorm import AR_DIGITS, RANK, count, letters, norm_url, presence
 
 MODES = ("ctr_fix", "enhancement", "rewrite")
@@ -24,6 +25,7 @@ REPEAT_FAIL = 3             # the same sentence this many times in a rewrite
 MIN_REPEAT_WORDS = 3
 MIN_DENSITY_WORDS = 100     # density means nothing on a very short text
 MIN_QUOTE_WORDS = 4
+PREVIEW = 120
 DELETE_MAX = {"light": 0.10, "expand": 0.25, "strong": 0.50}    # share of the original words
 MIN_DELETED_WORDS = 50      # below this a share says nothing
 PURE_DEL = re.compile(r"<del>(?:(?!</del>).)*</del>(?!\s*<ins>)", re.S)     # not followed by a replacement
@@ -147,6 +149,18 @@ def check_links(ctx):
     return [f"link removed without a reason in removed_links: {u}" for u in sorted(lost)]
 
 
+def check_active(ctx):
+    """Nobody reviews code in a content change, so new code never passes."""
+    found = new_active_content(ctx["original"]["html"], ctx["final"])
+    return [f"new active content (script, embed, event handler or unsafe link): {item[:PREVIEW]}" for item in found]
+
+
+def new_hosts(ctx):
+    known = {urllib.parse.urlsplit(ctx["original"]["url"]).netloc.lower()}
+    before, after = ({urllib.parse.urlsplit(u).netloc.lower() for u in links_of(x)} for x in (ctx["original"]["html"], ctx["final"]))
+    return sorted(after - before - known - {""})
+
+
 def check_deletions(ctx):
     """Replacing everything through <del> + <ins> would be a rewrite that nobody approved."""
     if ctx["changes"]["mode"] != "enhancement":
@@ -235,6 +249,8 @@ def warnings_for(ctx):
     density = per_100_words(ctx["main"], ctx["new"]["body"]) if ctx["main"] else 0
     if density > DENSITY_MAX:
         warns.append(f"main keyword density {density:.1f} per 100 words")
+    if new_hosts(ctx):
+        warns.append(f"new links to other sites, check each one: {', '.join(new_hosts(ctx))}")
     return list(dict.fromkeys(warns))
 
 
@@ -273,7 +289,8 @@ def build_context(original, decision, changes, rules):
 
 def run(original, decision, changes, rules):
     ctx = build_context(original, decision, changes, rules)
-    checks = (check_marks, check_protected, check_answers, check_links, check_deletions, check_stuffing, check_numbers)
+    checks = (check_marks, check_protected, check_answers, check_links, check_active, check_deletions,
+              check_stuffing, check_numbers)
     rule_fails, rule_warns = check_rules(ctx)
     fails = [f for check in checks for f in check(ctx)] + rule_fails
     return {"pass": not fails, "fails": fails, "warnings": warnings_for(ctx) + rule_warns}

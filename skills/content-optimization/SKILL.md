@@ -75,7 +75,8 @@ python3 <skill>/scripts/check_changes.py --original page.json --decision audit.j
   --rules client-rules.json --out report.json
 ```
 It blocks on: original text altered outside the marks, a protected keyword weaker in the Title, H1, headings or body, lost
-links, deletions without a reason, more removed text than the scope allows (light 10%, expand 25%, strong 50%), stuffing, banned wording in new text, and new numbers without a source. It cannot see
+links, deletions without a reason, more removed text than the scope allows (light 10%, expand 25%, strong 50%),
+stuffing, banned wording in new text, new scripts, embeds or unsafe links, and new numbers without a source. It cannot see
 unsupported claims that have no number, so list those in `facts` yourself, above all health, safety, legal and care
 advice. Fix the
 content, not the evidence: adding a made-up source to `facts` to pass defeats the check. Read the warnings and act on

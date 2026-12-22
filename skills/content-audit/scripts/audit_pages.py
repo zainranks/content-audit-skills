@@ -19,6 +19,7 @@ MIN_CURVE_SAMPLES = 5     # keywords needed before a position gets its own expec
 MAIN_CANDIDATES = 5
 OWNER_MIN_SHARE = 0.5     # an owner needs at least half the impressions of the most visible page
 MAX_CURVE_POSITION = 20
+FORMULA_STARTS = ("=", "+", "-", "@")
 DATE_LENGTH = 10          # the date part of an ISO timestamp
 CSV_FIELDS = ("url", "level", "scope", "reason", "risk", "main_keyword", "main_position", "main_impressions",
               "main_clicks", "clicks", "impressions", "protected", "strengthen", "gaps", "link_out", "flags")
@@ -207,18 +208,27 @@ def short(items):
                      + (" typo?" if k.get("maybe_typo") else "") for k in items)
 
 
+def safe_cell(value):
+    """Queries are typed by strangers: a cell that starts like a formula would run in Excel or Sheets."""
+    if not isinstance(value, str):
+        return value
+    return "\n".join("'" + line if line.lstrip().startswith(FORMULA_STARTS) or line.startswith(("\t", "\r")) else line
+                     for line in value.split("\n"))
+
+
 def write_csv(path, rows):
     with open(path, "w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS)
         writer.writeheader()
         for row in rows:
             main = row["main"] or {}
-            writer.writerow({
+            cells = {
                 **{f: row[f] for f in ("url", "level", "scope", "reason", "risk", "clicks", "impressions")},
                 **{f"main_{f}": main.get(f, "") for f in ("keyword", "position", "impressions", "clicks")},
                 **{f: short(row[f]) for f in ("protected", "strengthen", "gaps")},
                 "link_out": "\n".join(f"{k['keyword']} -> {k['owner']}" for k in row["link_out"]),
-                "flags": "\n".join(row["flags"])})
+                "flags": "\n".join(row["flags"])}
+            writer.writerow({name: safe_cell(value) for name, value in cells.items()})
 
 
 def parse_args(argv):
