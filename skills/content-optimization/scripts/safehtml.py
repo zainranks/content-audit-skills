@@ -21,13 +21,15 @@ INERT_ATTRS = {"class", "id", "dir", "lang", "title", "style", "width", "height"
 VOID = {"br", "hr", "img"}
 URL_ATTRS = {"href", "src"}
 SAFE_SCHEMES = {"http", "https", "mailto", "tel"}
-# inline styles that only change how text looks; position, opacity or display could hide or cover the page
-SAFE_STYLES = {"color", "background-color", "text-align", "font-weight", "font-style", "text-decoration", "width", "height",
-               "border", "border-collapse", "padding", "vertical-align", "direction"}
+# new inline styles: property -> allowed value. Colours, spacing and sizes belong to the theme, and could hide or cover text
+SAFE_STYLES = {"text-align": "left|right|center|justify|start|end", "direction": "rtl|ltr", "font-weight": "normal|bold|[1-9]00",
+               "font-style": "normal|italic", "text-decoration": "none|underline|line-through",
+               "vertical-align": "top|middle|bottom|baseline", "border-collapse": "collapse", "width": r"\d{1,2}%|100%"}
 # editor blocks that hold static text; others (wp:html, wp:shortcode, wp:latest-posts) run code on the server
 BLOCK = re.compile(r"\s*(/?)wp:(paragraph|heading|list|list-item|table|image|quote)(?:\s+(\{.*\}))?\s*", re.S)
 BLOCK_ATTRS = {"level", "ordered", "id", "align", "textAlign", "sizeSlug", "linkDestination", "className", "hasFixedLayout"}
-SHORTCODE = re.compile(r"\[/?[A-Za-z_][\w-]*(?:[\s/=\"'][^\]]*)?\]")
+# any [text] whose first word has a Latin letter; [1] and Arabic notes are ordinary text
+SHORTCODE = re.compile(r"\[/?(?=[^\]\s]*[A-Za-z])[^\]]+\]")
 INVISIBLE = re.compile(r"[\x00-\x20\x7f-\x9f]")     # browsers ignore these inside "java\nscript:"
 SPACE = r"[ \t\n\r\f]"
 PLAIN_TAG = re.compile(
@@ -53,10 +55,8 @@ def host_of(value):
 
 
 def safe_style(value):
-    if re.search(r"[(\\]|/\*", value or ""):
-        return False
-    rules = [rule.split(":")[0].strip().lower() for rule in (value or "").split(";") if rule.strip()]
-    return set(rules) <= SAFE_STYLES
+    rules = [rule.partition(":") for rule in (value or "").lower().split(";") if rule.strip()]
+    return all(re.fullmatch(SAFE_STYLES.get(name.strip(), "(?!)"), setting.strip()) for name, _, setting in rules)
 
 
 def safe_comment(data):

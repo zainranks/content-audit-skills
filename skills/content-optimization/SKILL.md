@@ -68,6 +68,8 @@ Work in a folder per page and write `changes.json`:
   table of contents).
 - In `rewrite`, `html` is the new content, clean.
 - Put reasons and questions in their fields, never in the page text.
+- New html is plain formatting: headings, paragraphs, lists, tables, links, images. No inline colours or spacing (the theme
+  does that), shortcodes, embeds or forms; if the page needs one, ask for it in `open_questions`.
 
 ## Check
 ```bash
